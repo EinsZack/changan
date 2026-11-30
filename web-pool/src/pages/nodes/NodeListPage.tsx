@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { PlusOutlined, ReloadOutlined, UserAddOutlined } from '@ant-design/icons';
 import { Alert, App, Badge, Button, Card, Space, Tabs } from 'antd';
 import dayjs from 'dayjs';
-import { useOutletContext, useSearchParams } from 'react-router-dom';
+import { useLocation, useOutletContext, useSearchParams } from 'react-router-dom';
 import type { MainLayoutOutletContext } from '../../layouts/MainLayout';
 import { NodeEventTable } from './components/NodeEventTable';
 import { NodeFilterBar } from './components/NodeFilterBar';
@@ -68,11 +68,20 @@ export function NodeListPage() {
   const { message, modal } = App.useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const { setHeaderUpdatedAt } = useOutletContext<MainLayoutOutletContext>();
-  const [activeTab, setActiveTab] = useState<NodesTabKey>('nodes');
-  const [pendingOpen, setPendingOpen] = useState(false);
+  const tab = searchParams.get('tab');
+  const activeTab: NodesTabKey = tab === 'registrations' || tab === 'events' ? tab : 'nodes';
+  const location = useLocation();
+  const pendingOpen = searchParams.get('pending') === 'true';
+  const setPendingOpen = (open: boolean) => {
+    const params = new URLSearchParams(searchParams);
+    if (open) params.set('pending', 'true');
+    else params.delete('pending');
+    setSearchParams(params, { replace: true });
+  };
   const [manualConnectOpen, setManualConnectOpen] = useState(false);
   const [reconnectGuidance, setReconnectGuidance] = useState<NodeReconnectGuidance | null>(null);
   const filters = filtersFromSearch(searchParams);
+  const refreshKey = pendingOpen || location.state?.refreshNodes ? location.key : undefined;
   const {
     nodes,
     allNodeCount,
@@ -96,7 +105,7 @@ export function NodeListPage() {
     removeFromPool,
     deleteNode,
     updateLabels,
-  } = useNodes(filters);
+  } = useNodes(filters, refreshKey);
 
   useEffect(() => {
     if (updatedAt) setHeaderUpdatedAt(updatedAt);
@@ -282,7 +291,12 @@ export function NodeListPage() {
         <Tabs
           activeKey={activeTab}
           items={tabItems}
-          onChange={(key) => setActiveTab(key as NodesTabKey)}
+          onChange={(key) => {
+            const params = new URLSearchParams(searchParams);
+            if (key === 'nodes') params.delete('tab');
+            else params.set('tab', key);
+            setSearchParams(params, { replace: true });
+          }}
         />
       </Card>
 

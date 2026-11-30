@@ -126,7 +126,8 @@ export function NodeDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { setHeaderUpdatedAt } = useOutletContext<MainLayoutOutletContext>();
-  const { node, loading, error, updatedAt, refresh } = useNodeDetail(nodeId);
+  const refreshKey = location.state?.refreshNodes ? location.key : undefined;
+  const { node, loading, error, updatedAt, refresh } = useNodeDetail(nodeId, refreshKey);
   const [nodeDisplay, setNodeDisplay] = useState<{ nodeId: string; name: string }>();
   const [executions, setExecutions] = useState<SchedulerExecution[]>([]);
   const [executionsLoading, setExecutionsLoading] = useState(true);

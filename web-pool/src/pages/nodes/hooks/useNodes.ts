@@ -58,7 +58,7 @@ interface UseNodesResult {
   updateLabels: (nodeId: string, labels: string[]) => Promise<void>;
 }
 
-export function useNodes(filters: NodeFilters): UseNodesResult {
+export function useNodes(filters: NodeFilters, navigationRefreshKey?: string): UseNodesResult {
   const [allNodes, setAllNodes] = useState<NodeSummary[]>([]);
   const [registrationRecords, setRegistrationRecords] = useState<RegistrationRecord[]>([]);
   const [events, setEvents] = useState<NodeEvent[]>([]);
@@ -136,7 +136,7 @@ export function useNodes(filters: NodeFilters): UseNodesResult {
     return () => {
       disposed = true;
     };
-  }, [reloadToken]);
+  }, [navigationRefreshKey, reloadToken]);
 
   const nodes = useMemo(() => {
     const keyword = filters.keyword.trim().toLocaleLowerCase();
@@ -285,7 +285,10 @@ interface UseNodeDetailResult {
   refresh: () => void;
 }
 
-export function useNodeDetail(nodeId: string | undefined): UseNodeDetailResult {
+export function useNodeDetail(
+  nodeId: string | undefined,
+  navigationRefreshKey?: string,
+): UseNodeDetailResult {
   const [node, setNode] = useState<NodeDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -326,7 +329,7 @@ export function useNodeDetail(nodeId: string | undefined): UseNodeDetailResult {
     return () => {
       disposed = true;
     };
-  }, [nodeId, reloadToken]);
+  }, [navigationRefreshKey, nodeId, reloadToken]);
 
   return { node, loading, error, updatedAt, refresh };
 }

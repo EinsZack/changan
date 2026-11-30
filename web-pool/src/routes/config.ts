@@ -13,6 +13,8 @@ export const ROUTES = {
   monitoring: '/monitoring',
 } as const;
 
+export const buildPendingNodesPath = () => `${ROUTES.nodes}?pending=true`;
+
 export const buildNodeDetailPath = (nodeId: string) =>
   `${ROUTES.nodes}/${encodeURIComponent(nodeId)}`;
 

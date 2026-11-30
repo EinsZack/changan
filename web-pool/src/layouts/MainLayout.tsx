@@ -14,6 +14,8 @@ import type { NavigationItemId } from '../routes/config';
 import { apiClient } from '../services/apiClient';
 import { getNodeDataMode } from '../services/nodeService';
 
+import { NodeNotifications } from './NodeNotifications';
+
 const { Header, Sider, Content } = Layout;
 
 const dataModeMeta = {
@@ -111,6 +113,7 @@ export function MainLayout() {
 
   return (
     <Layout className="app-shell">
+      <NodeNotifications />
       <Sider
         className="app-sider"
         width={232}

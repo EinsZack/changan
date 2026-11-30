@@ -45,8 +45,8 @@ async function loadSimulatorProvider() {
   return import('./simulatorNodeProvider');
 }
 
-async function fetchAgentNodes(): Promise<ApiNodeListResponse> {
-  const response = await apiClient.get<ApiNodeListResponse>(API_ENDPOINTS.nodes);
+async function fetchAgentNodes(signal?: AbortSignal): Promise<ApiNodeListResponse> {
+  const response = await apiClient.get<ApiNodeListResponse>(API_ENDPOINTS.nodes, { signal });
   return response.data;
 }
 
@@ -79,10 +79,13 @@ export function getNodeDataMode(): NodeDataMode {
   return NODE_DATA_MODE;
 }
 
-export async function getNodes(query: NodeListQuery = {}): Promise<NodeListResponse> {
+export async function getNodes(
+  query: NodeListQuery = {},
+  signal?: AbortSignal,
+): Promise<NodeListResponse> {
   const simulatorProvider = includesSimulator ? await loadSimulatorProvider() : undefined;
   const simulators = simulatorProvider?.createNodeSummaries() ?? [];
-  const apiResult = includesApi ? await fetchAgentNodes() : undefined;
+  const apiResult = includesApi ? await fetchAgentNodes(signal) : undefined;
   const agents = apiResult?.items.map(mapApiNodeSummary) ?? [];
 
   const items = filterNodes(sortNodes([...agents, ...simulators]), query);
@@ -93,7 +96,7 @@ export async function getNodes(query: NodeListQuery = {}): Promise<NodeListRespo
   };
 }
 
-export async function getPendingNodes(): Promise<NodeListResponse> {
+export async function getPendingNodes(signal?: AbortSignal): Promise<NodeListResponse> {
   if (!includesApi) {
     return {
       items: [],
@@ -101,7 +104,7 @@ export async function getPendingNodes(): Promise<NodeListResponse> {
       updatedAt: new Date().toISOString(),
     };
   }
-  const response = await apiClient.get<ApiNodeListResponse>(API_ENDPOINTS.pendingNodes);
+  const response = await apiClient.get<ApiNodeListResponse>(API_ENDPOINTS.pendingNodes, { signal });
   const items = response.data.items.map(mapApiNodeSummary);
   return {
     items,
