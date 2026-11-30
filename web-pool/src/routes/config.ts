@@ -37,6 +37,7 @@ export const NAVIGATION_ITEMS = [
   { id: 'nodes', path: ROUTES.nodes, label: '节点管理' },
   { id: 'computePool', path: ROUTES.computePool, label: '算力池' },
   { id: 'clusters', path: ROUTES.clusters, label: '集群管理' },
+  { id: 'workloads', path: ROUTES.workloads, label: '工作负载与镜像' },
   { id: 'scheduling', path: ROUTES.scheduling, label: '资源需求查询' },
 ] as const;
 

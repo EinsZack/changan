@@ -7,6 +7,7 @@ from .config import DATA, MODEL, MODEL_ID, TERMINAL
 from .kube import Kube, job_manifest
 from .incidents import observe_node, reconcile_observation
 from .network_metrics import container_network_snapshot, overlay_pool_network
+from .workloads import observe_pods, pod_details
 router=APIRouter()
 controller=None
 
@@ -188,6 +189,15 @@ class ContainerExecution:
             if job.metadata.labels.get('changan.io/attempt')!=a['id']:raise ValueError('Job身份冲突')
             w['job_uid']=job.metadata.uid;save(a,w)
         if job and job.metadata.uid!=w.get('job_uid'):raise ValueError('Job UID changed; refusing cleanup')
+        details = pod_details(pods)
+        observation = observe_pods(w, details, job is not None, time.time())
+        if observation:
+            save(a, observation)
+            if w.get('pods') != details:
+                db.event(a['task_id'], 'pod_observed', {
+                    'stage': 'execute', 'state': a['status'], 'pods': details,
+                }, a['id'])
+            w.update(observation)
         live=[p for p in pods if p.status.phase not in ('Succeeded','Failed')]
         timedout=time.time()-a['created']>db.loads(t['params'])['attempt_timeout']
         if t['status'] in TERMINAL or a['status'] in TERMINAL or timedout or w.get('cleanup_requested'):
@@ -231,20 +241,7 @@ class ContainerExecution:
                 updates['admission_message']=reason
                 if reason!=w.get('admission_message'):db.event(a['task_id'],'job_admission',{'stage':'execute','state':'PENDING','message':reason},a['id'])
             save(a,updates)
-        details=[]
-        for p in pods:
-            status=p.status;cs=(status.container_statuses or [])
-            reasons=[]
-            for c in cs:
-                if c.state.waiting:reasons.append(c.state.waiting.reason)
-                if c.state.terminated:reasons.append(c.state.terminated.reason)
-            details.append({'name':p.metadata.name,'uid':p.metadata.uid,'node_name':p.spec.node_name,
-                'phase':status.phase,'reasons':reasons,'image_id':cs[0].image_id if cs else None,
-                'started_at':status.start_time.timestamp() if status.start_time else None})
         latest=db.query('SELECT * FROM attempts WHERE id=?',(a['id'],),one=True);w=workload(latest)
-        if w.get('pods')!=details:
-            w['pods']=details;save(a,w)
-            db.event(a['task_id'],'pod_observed',{'stage':'execute','state':latest['status'],'pods':details},a['id'])
         # An exited process is necessary, but a validated durable result is also required.
         if not live and (pods or any(c.type=='Failed' and c.status=='True' for c in job.status.conditions or [])):
             selected=next((p for p in pods if p.metadata.uid==w.get('pod_uid')),None)

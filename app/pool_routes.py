@@ -15,6 +15,7 @@ from .node_task_summary import node_task_summary
 from .pool.services.cluster_service import ClusterNotFoundError
 from .pool.services.resource_aggregation import cluster_runtime_load
 from .pool_bridge import admission_mode
+from .workloads import WorkloadState, get_workload, list_workloads
 
 router = APIRouter(tags=['resource-pool-platform'])
 
@@ -78,6 +79,31 @@ def executions(request: Request, physical_node_id: UUID | None = None, task_id: 
                                     physical_node_id=str(physical_node_id) if physical_node_id else None,
                                     cluster_id=os.getenv('CHANGAN_CLUSTER_ID', 'changan'), limit=limit)
     return {'items': items, 'total': len(items), 'updated_at': utcnow(), 'source': 'task_database'}
+
+
+@router.get('/api/v1/workloads')
+def workloads(
+    request: Request,
+    view: Literal['active', 'history', 'all'] = 'active',
+    node_id: str | None = Query(None, max_length=255),
+    task_id: str | None = Query(None, max_length=255),
+    q: str | None = Query(None, max_length=200),
+    state: WorkloadState | None = None,
+    page: int = Query(1, ge=1, le=100000),
+    page_size: int = Query(20, ge=1, le=100),
+):
+    return list_workloads(
+        bridge(request).execution_binding_map(), view=view, node_id=node_id, task_id=task_id,
+        keyword=q, state=state, page=page, page_size=page_size,
+    )
+
+
+@router.get('/api/v1/workloads/{workload_id}')
+def workload_detail(request: Request, workload_id: str):
+    item = get_workload(workload_id, bridge(request).execution_binding_map())
+    if item is None:
+        raise HTTPException(404, '工作负载不存在')
+    return item
 
 
 @router.get('/api/v1/platform/bindings')

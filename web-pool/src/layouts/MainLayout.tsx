@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons';
 import {
-  Activity, Bell, Clock3, Cpu, Database, LayoutDashboard, ListFilter, Network, Workflow,
+  Activity, Bell, Box, Clock3, Cpu, Database, LayoutDashboard, ListFilter, Network, Workflow,
 } from 'lucide-react';
 import { Badge, Button, Layout, Menu, Tooltip } from 'antd';
 import dayjs from 'dayjs';
@@ -28,6 +28,7 @@ const navigationIcons: Record<NavigationItemId, ReactNode> = {
   computePool: <Cpu size={18} />,
   clusters: <Network size={18} />,
   scheduling: <ListFilter size={18} />,
+  workloads: <Box size={18} />,
 };
 
 const navigationItems = NAVIGATION_ITEMS.map(({ id, path, label }) => ({

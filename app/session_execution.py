@@ -15,6 +15,7 @@ from .config import DATA, TERMINAL
 from .incidents import reconcile_observation
 from .kube import session_manifest
 from .execution_timing import validate_runtime, validate_startup, validate_segment, pod_lifecycle
+from .workloads import observe_pods, pod_details
 
 router = APIRouter()
 MODE = 'task_session'
@@ -312,13 +313,7 @@ class SessionExecution:
             if job.metadata.labels.get('changan.io/session') != sid or (w.get('job_uid') and job.metadata.uid != w['job_uid']):
                 raise ValueError('Session Job identity mismatch; refusing deletion')
             patch_workload(sid, {'job_uid': job.metadata.uid})
-        details = []
-        for p in pods:
-            cs = p.status.container_statuses or []
-            reasons = [state.reason for container in cs for state in (container.state.waiting, container.state.terminated) if state]
-            details.append({'name': p.metadata.name, 'uid': p.metadata.uid, 'node_name': p.spec.node_name,
-                            'phase': p.status.phase, 'reasons': reasons, 'image_id': cs[0].image_id if cs else None})
-        changes = {'pods': details}
+        changes = observe_pods(w, pod_details(pods), job is not None, time.time())
         # The coordinator alone owns lifecycle; readiness writes a different top-level key.
         lifecycle = dict(w.get('lifecycle', {}))
         for p in pods:

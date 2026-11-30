@@ -1,0 +1,102 @@
+@import "../../styles/managementPalette.css";
+
+.workloads-page {
+  min-height: calc(100vh - 68px);
+  padding: 22px;
+  color: var(--management-ink);
+  background: var(--management-background);
+}
+
+.workloads-page__heading,
+.workloads-page__filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.workloads-page__heading {
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.workloads-page__heading h1 {
+  margin: 0;
+  color: var(--management-heading);
+  font-size: 24px;
+}
+
+.workloads-page__heading p {
+  margin: 5px 0 0;
+  color: var(--management-muted);
+}
+
+.workloads-page__time {
+  color: var(--management-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.workloads-page__panel.ant-card {
+  background: var(--management-paper);
+  border-color: var(--management-border);
+}
+
+.workloads-page__filters {
+  margin-bottom: 16px;
+}
+
+.workloads-page__filters .ant-select {
+  min-width: 144px;
+}
+
+.workloads-page__filters .ant-input-search {
+  width: min(350px, 100%);
+}
+
+.workloads-page__panel .ant-alert {
+  margin-bottom: 14px;
+}
+
+.workloads-page__panel .ant-table-thead > tr > th {
+  background: var(--management-inset);
+}
+
+.workload-cell {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.workload-cell small {
+  color: var(--management-muted);
+}
+
+.workload-cell .ant-btn-link {
+  height: auto;
+  max-width: 100%;
+  padding: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.workload-cell__image,
+.workload-drawer .ant-descriptions-item-content {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.workload-drawer__content {
+  width: 100%;
+}
+
+.workload-drawer .ant-alert {
+  margin-bottom: 12px;
+}
+
+@media (max-width: 768px) {
+  .workloads-page {
+    padding: 14px;
+  }
+}

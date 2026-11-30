@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { MainLayout } from '../layouts/MainLayout';
 import { ComingSoonPage } from '../pages/coming-soon/ComingSoonPage';
 import { ClusterDetailPage, ClusterListPage } from '../pages/clusters';
@@ -25,9 +25,9 @@ export const router = createBrowserRouter(
         { path: ROUTES.clusters, element: <ClusterListPage /> },
         { path: ROUTES.clusterDetail, element: <ClusterDetailPage /> },
         { path: ROUTES.scheduling, element: <SchedulingPage /> },
-        { path: ROUTES.workloads, element: <ComingSoonPage title="工作负载" /> },
+        { path: ROUTES.workloads, lazy: async () => ({ Component: (await import('../pages/workloads/WorkloadsPage')).WorkloadsPage }) },
         { path: ROUTES.network, element: <ComingSoonPage title="网络与配置" /> },
-        { path: ROUTES.storage, element: <ComingSoonPage title="存储与镜像" /> },
+        { path: ROUTES.storage, element: <Navigate to={ROUTES.workloads} replace /> },
         { path: ROUTES.monitoring, element: <ComingSoonPage title="系统监控" /> },
         {
           path: '*',
