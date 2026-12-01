@@ -2,6 +2,8 @@
 
 节点 Agent 负责采集本机身份、CPU、内存、存储、NVIDIA GPU 和网络状态，并使用现有注册、心跳及资源接口上报 Backend。NPU/DLA 在第一阶段仍明确上报 `supported=false`。
 
+系统内存的 `used_bytes` 以总量减可用量计算，`utilization_percent` 使用同一已用量除以总量。Linux 的可用量来自系统对可分配内存的估计，包含可回收内存。Thor 的显存为共享系统内存，资源总览沿用同一份内存用量。
+
 ## 源码开发运行
 
 ```powershell
