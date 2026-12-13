@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS alerts(id TEXT PRIMARY KEY,task_id TEXT NOT NULL UNIQ
 CREATE INDEX IF NOT EXISTS alerts_status_created ON alerts(acknowledged_at,created DESC);
 CREATE TABLE IF NOT EXISTS strategies(id TEXT PRIMARY KEY,name TEXT NOT NULL,kind TEXT NOT NULL,interval_seconds INTEGER,enabled INTEGER DEFAULT 1,params TEXT NOT NULL,next_run REAL,last_run REAL,created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS configs(id TEXT PRIMARY KEY,category TEXT NOT NULL,name TEXT NOT NULL,body TEXT NOT NULL,created REAL NOT NULL,updated REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS generic_applications(id TEXT NOT NULL,version TEXT NOT NULL,name TEXT NOT NULL,status TEXT NOT NULL,body TEXT NOT NULL,created REAL NOT NULL,updated REAL NOT NULL,PRIMARY KEY(id,version));
 ''')
         sc={r[1] for r in c.execute('PRAGMA table_info(segments)')}
         if 'kind' not in sc:c.execute("ALTER TABLE segments ADD COLUMN kind TEXT NOT NULL DEFAULT 'video_segment'")

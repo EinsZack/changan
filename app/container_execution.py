@@ -138,6 +138,9 @@ class ContainerExecution:
         if db.loads(task['metadata'])['application'].get('id')=='aerial-mapping-odx':
             from .mapping import submit
             return await submit(self,task,segment,aid,payload)
+        if db.loads(task['metadata'])['application'].get('executor')=='generic':
+            from .generic_runtime import submit
+            return await submit(self,task,segment,aid,payload)
         if db.loads(task['metadata'])['application'].get('execution_mode')=='task_session':
             return await self.sessions.submit(task,segment,aid,payload)
         a=db.query('SELECT * FROM attempts WHERE id=?',(aid,),one=True)
@@ -254,6 +257,11 @@ class ContainerExecution:
                     try:await asyncio.to_thread(complete,latest,body)
                     except (ValueError,FileNotFoundError) as exc:
                         w['failure']='建图成果终检失败：'+str(exc);w['terminal_after_cleanup']='FAILED'
+                elif w.get('id')=='generic':
+                    from .generic_runtime import complete
+                    try:await asyncio.to_thread(complete,latest,body)
+                    except (ValueError,FileNotFoundError) as exc:
+                        w['failure']='通用成果终检失败：'+str(exc);w['terminal_after_cleanup']='FAILED'
                 else:await self.engine.ingest(body)
             else:
                 logs={}
@@ -331,10 +339,11 @@ async def upload_artifact(aid:str,name:str,request:Request):
     a,w=authenticate(aid,request)
     if a['status']=='FINALIZING':raise HTTPException(409,'结果已封存')
     from .mapping import ARTIFACTS
-    mapping=w.get('id')=='aerial-mapping-odx'
+    mapping=w.get('id')=='aerial-mapping-odx'; generic=w.get('id')=='generic'
     from .mapping_pipeline import allowed_artifact
     if w.get('phase') and not (allowed_artifact(a,name) or (w['phase']=='merge' and name in ARTIFACTS)):raise HTTPException(422,'该阶段不接收此产物')
-    if not w.get('phase') and name not in (ARTIFACTS if mapping else ('preview-0.jpg','preview-1.jpg','preview-2.jpg')):raise HTTPException(422,'产物名称不允许')
+    allowed=set(w.get('output_schema',{}).get('files',{})) if generic else (ARTIFACTS if mapping else {'preview-0.jpg','preview-1.jpg','preview-2.jpg'})
+    if not w.get('phase') and name not in allowed:raise HTTPException(422,'产物名称不允许')
     folder=DATA/'tasks'/a['task_id']/aid;folder.mkdir(parents=True,exist_ok=True)
     tmp=folder/(name+'.'+secrets.token_hex(6)+'.tmp');size=0;digest=hashlib.sha256()
     try:
@@ -367,6 +376,16 @@ async def upload_artifact(aid:str,name:str,request:Request):
         return {'name':name,'sha256':digest.hexdigest(),'bytes':size}
     finally:tmp.unlink(missing_ok=True)
 
+@router.get('/internal/container/{aid}/inputs/{role}')
+async def generic_input(aid:str,role:str,request:Request):
+    a,w=authenticate(aid,request)
+    if w.get('id')!='generic': raise HTTPException(404)
+    task=db.query('SELECT metadata FROM tasks WHERE id=?',(a['task_id'],),one=True)
+    item=db.loads(task['metadata'],{}).get('input_datasets',{}).get(role)
+    if not item: raise HTTPException(404,'输入字段不存在')
+    from fastapi.responses import FileResponse
+    return FileResponse(item['path'],filename=item.get('name'))
+
 @router.post('/internal/container/{aid}/events')
 async def container_event(aid:str,request:Request):
     current=db.query('SELECT session_id FROM attempts WHERE id=?',(aid,),one=True)
@@ -376,6 +395,9 @@ async def container_event(aid:str,request:Request):
     a,w=authenticate(aid,request)
     if w.get('id')=='aerial-mapping-odx':
         from .mapping import event
+        return await event(a,w,request)
+    if w.get('id')=='generic':
+        from .generic_runtime import event
         return await event(a,w,request)
     raw=await request.body()
     if len(raw)>16*1024**2:raise HTTPException(413,'结果超过16MiB')

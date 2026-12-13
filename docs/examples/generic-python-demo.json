@@ -1,0 +1,37 @@
+{
+  "id": "generic-python-demo",
+  "version": "1.0.0",
+  "name": "通用 Python 示例",
+  "description": "读取一个已登记 ZIP 数据集并生成 JSON 摘要",
+  "status": "DRAFT",
+  "image": "registry.example.com/team/generic-python-demo@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "architecture": "arm64",
+  "command": ["python3", "-u", "/opt/app/main.py"],
+  "args": [],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "input_data": {"type": "string", "format": "dataset", "title": "输入数据集"}
+    },
+    "required": ["input_data"]
+  },
+  "parameter_schema": {
+    "type": "object",
+    "properties": {
+      "threshold": {"type": "integer", "title": "阈值", "default": 1, "minimum": 0, "maximum": 100}
+    },
+    "required": []
+  },
+  "resource_policy": {
+    "backend": "cpu",
+    "min_cpu_cores": 1,
+    "min_gpu_count": 0,
+    "min_memory_mb": 4096,
+    "workspace_gb": 16,
+    "max_output_bytes": 1073741824
+  },
+  "output_schema": {
+    "files": {"result.json": "summary", "report.pdf": "report"},
+    "required": ["result.json"]
+  }
+}

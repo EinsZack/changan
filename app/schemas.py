@@ -3,9 +3,9 @@ from typing import Literal, Any
 from .mapping import MappingInput
 class GenericResourceInput(BaseModel):
     model_config=ConfigDict(extra='forbid', strict=True)
-    backend: Literal['cpu']='cpu'
-    min_memory_mb: int=Field(title="内存预算（MiB）",default=16384,ge=8192,le=49152)
-    workspace_gb: int=Field(title="工作空间（GiB）",default=32,ge=16,le=64)
+    backend: Literal['cpu','gpu']='cpu'
+    min_memory_mb: int=Field(title="内存预算（MiB）",default=16384,ge=256,le=49152)
+    workspace_gb: int=Field(title="工作空间（GiB）",default=32,ge=1,le=512)
     node_ids: list[str]=Field(default_factory=list,max_length=64)
     required_tags: list[str]=Field(default_factory=list,max_length=20)
     pool_cluster_id: str|None=Field(default=None,max_length=100)

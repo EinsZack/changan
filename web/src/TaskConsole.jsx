@@ -1,5 +1,7 @@
 import {MappingForm,MappingDetail,TypeSelect} from './MappingTask';
 import GenericForm from './GenericForm';
+import GenericApplications from './GenericApplications';
+import GenericDetail from './GenericDetail';
 import React,{useState,useEffect,useCallback,useRef} from 'react';
 import{LayoutDashboard,Workflow,Server,Clock3,ChartNoAxesCombined,Plus,ArrowUpRight,Check,ChevronRight,Play,Pause,RefreshCw,Download,Upload,Radio,Activity,Layers,Box,Search,CheckCircle2,AlertCircle,Bell,X,Settings2,FileJson,Network,Terminal,Link2}from'lucide-react';
 import './style.css';
@@ -30,7 +32,7 @@ async function taskEvents(id){
 }
 export default function TaskConsole({route, navigatePage, clearClusterFilter, onCounts} = {}){
  const[alerts,setAlerts]=useState(null);
- const[localPage,setLocalPage]=useState(()=>{const p=new URLSearchParams(location.search).get('page')||'overview';return PAGE_ALIASES[p]?.[0]||p}),[overview,setOverview]=useState(null),[tasks,setTasks]=useState([]),[localSelected,setSelected]=useState(new URLSearchParams(location.search).get('task')),[detail,setDetail]=useState(null),[events,setEvents]=useState([]),[modal,setModal]=useState(false),[error,setError]=useState(''),[toast,setToast]=useState(''),[strategies,setStrategies]=useState([]),[busy,setBusy]=useState(false),[tick,setTick]=useState(0);
+ const[localPage,setLocalPage]=useState(()=>{const p=new URLSearchParams(location.search).get('page')||'overview';return PAGE_ALIASES[p]?.[0]||p}),[overview,setOverview]=useState(null),[tasks,setTasks]=useState([]),[localSelected,setSelected]=useState(new URLSearchParams(location.search).get('task')),[detail,setDetail]=useState(null),[events,setEvents]=useState([]),[modal,setModal]=useState(false),[error,setError]=useState(''),[toast,setToast]=useState(''),[strategies,setStrategies]=useState([]),[genericApplications,setGenericApplications]=useState([]),[busy,setBusy]=useState(false),[tick,setTick]=useState(0);
  const page=route ? route.page : localPage;
  const selected=route ? route.task : localSelected;
  const clusterId=route?.clusterId;
@@ -49,17 +51,19 @@ export default function TaskConsole({route, navigatePage, clearClusterFilter, on
    const id=++requestId.current;
    try{
      const isOverview=page==='overview';
-     const [o,a,t,s,details]=await Promise.all([
+     const [o,a,t,s,genericApplications,details]=await Promise.all([
        api(isOverview?`/api/overview/tasks?page=${overviewPage}`:'/api/overview'),
        api('/api/alerts?unread=true&limit=1'),
        page==='tasks'?api(taskListUrl):null,
        page==='policies'?api('/api/strategies'):null,
+       page==='generic-apps'?api('/api/generic-applications'):null,
        page==='detail'&&selected?Promise.all([api('/api/tasks/'+selected),taskEvents(selected)]):null,
      ]);
      if(id!==requestId.current)return;
      setOverview(o);setAlerts(a);setError('');
      if(t){setTasks(t);setLoadedTaskList(taskListUrl)}
      if(s)setStrategies(s);
+     if(genericApplications) setGenericApplications(genericApplications);
      if(details){setDetail(details[0]);setEvents(details[1])}
      if(isOverview && o.page!==overviewPage)setOverviewPage(o.page);
    }catch(e){if(id===requestId.current)setError(e.message)}
@@ -74,7 +78,7 @@ export default function TaskConsole({route, navigatePage, clearClusterFilter, on
  const action=async(fn,message)=>{setBusy(true);try{const result=await fn();setToast(message||'操作完成');await refresh();setTick(t=>t+1);return result}catch(e){setError(e.message)}finally{setBusy(false)}};
  const open=id=>{setDetail(null);if(navigatePage){navigatePage('detail',id)}else{setSelected(id);setLocalPage('detail')}};
  const nodes=overview?.nodes||[];const total=Object.values(overview?.totals||{}).reduce((a,b)=>a+b,0);const succeeded=overview?.totals?.SUCCEEDED||0;
- const nav=[['overview',LayoutDashboard,'运行总览'],['tasks',Workflow,'任务中心'],['policies',Clock3,'调度策略'],['alerts',Bell,'告警与恢复']];
+ const nav=[['overview',LayoutDashboard,'运行总览'],['tasks',Workflow,'任务中心'],['generic-apps',Terminal,'通用应用'],['policies',Clock3,'调度策略'],['alerts',Bell,'告警与恢复']];
  useEffect(()=>{if(overview && alerts) onCounts?.(total,alerts.summary.unread)},[overview,alerts,total,onCounts]);
  const connectionSettings=<button onClick={async()=>{const k=prompt('输入API密钥（用于当前浏览器连接）');if(k!==null){try{await api('/api/session',{method:'POST',body:JSON.stringify({api_key:k})});sessionStorage.removeItem('changan-key');refresh()}catch(e){setError(e.message)}}}}><Settings2 size={14}/>连接设置</button>;
  return <div className={route?'task-surface':'shell'}>{!route && <aside className="sidebar"><div className="brand"><span className="brand-icon"><Network size={24}/></span><div>车群协同<span>COMPUTE ORCHESTRATOR</span></div></div><div className="workspace">长安汽车 · 任务编排与协同执行<span className="pill">中期原型</span></div><nav>{nav.map(([id,Icon,name])=><button key={id} className={(page===id||(id==='tasks'&&page==='detail'))?'active':''} onClick={()=>setPage(id)}><Icon size={18}/>{name}{id==='tasks'&&<em>{total}</em>}{id==='alerts'&&alerts?.summary.unread>0&&<em>{alerts.summary.unread}</em>}</button>)}<div className="nav-group">算力池管理</div>{[['/pool/','池总览'],['/pool/nodes','节点管理'],['/pool/compute-pool','算力池资源'],['/pool/clusters','集群管理'],['/pool/scheduling','资源需求查询']].map(([href,name])=><a key={href} className="nav-link" href={href}><Box size={18}/>{name}<ArrowUpRight size={13}/></a>)}</nav><div className="side-footer"><div><i className={error?'dot amber':'dot'}/>{error?'连接需要检查':'管理服务已连接'}</div><small>v0.8 · 任务编排与协同执行</small>{connectionSettings}</div></aside>}
@@ -102,7 +106,8 @@ export default function TaskConsole({route, navigatePage, clearClusterFilter, on
    <CallStatistics stats={stats}/>
  </>}
  {page==='tasks'&&<><Title eyebrow="TASKS" title="任务中心" subtitle="创建视频分析、航拍建图或通用任务，自动或手动选定执行节点；检索历史记录并对比同条件运行。" action={<button className="primary" onClick={()=>{setNewTask(null);setModal(true)}}><Plus size={17}/>新建任务</button>}/>{clusterId&&<div className="cluster-task-filter" role="status">集群筛选：{clusterId} <button onClick={clearClusterFilter}>清除筛选</button></div>}<SubTabs initial={legacyTab==='compare'?'compare':'list'} tabs={[['list','任务列表'],['compare','运行对比']]}>{tab=>tab==='compare'?<Compare tasks={loadedTaskList===taskListUrl?tasks:[]} open={open}/>:<TaskCenter tasks={loadedTaskList===taskListUrl?tasks:[]} nodes={nodes} open={open}/>}</SubTabs></>}
- {page==='detail'&&(detail?.id===selected&&(detail?.params.task_type==='generic'||detail?.params.workflow_id==='aerial-mapping-odx')?<MappingDetail key={detail.id} task={detail} events={events} action={action} busy={busy} open={open} request={api}/>:detail?.id===selected&&detail?<TaskDetail task={detail} events={events} action={action} busy={busy} open={open}/>:<Empty text="正在读取任务记录…"/>)}
+ {page==='detail'&&(detail?.id===selected&&detail?.params?.task_type==='generic'&&detail?.params?.application_id!=='generic-aerial-mapping'?<GenericDetail key={detail.id} task={detail} events={events} action={action} busy={busy} open={open} request={api}/>:detail?.id===selected&&(detail?.params?.task_type==='generic'||detail?.params?.workflow_id==='aerial-mapping-odx')?<MappingDetail key={detail.id} task={detail} events={events} action={action} busy={busy} open={open} request={api}/>:detail?.id===selected&&detail?<TaskDetail task={detail} events={events} action={action} busy={busy} open={open}/>:<Empty text="正在读取任务记录…"/>)}
+ {page==='generic-apps'&&<GenericApplications action={action} request={api}/>}
  {page==='policies'&&<><Title eyebrow="POLICIES" title="调度策略" subtitle="策略绑定工作流模板与默认参数，按服务调用或周期触发创建独立运行实例；调度算法以参数包管理并在选点时调用。"/><SubTabs initial={legacyTab==='algorithms'?'algorithms':'strategies'} tabs={[['strategies','触发策略'],['algorithms','调度算法']]}>{tab=>tab==='algorithms'?<ConfigEditor action={action}/>:<Strategies list={strategies} action={action} open={open} busy={busy}/>}</SubTabs></>}
  </div></main>{modal&&<NewTask nodes={nodes} initial={newTask} onClose={()=>{setModal(false);if(newTask){setNewTask(null);setPage('tasks')}}} onCreate={async p=>{const r=await api('/api/tasks',{method:'POST',body:JSON.stringify(p)});setModal(false);open(r.id);refresh()}}/>}{toast&&<div className="toast"><CheckCircle2 size={17}/>{toast}</div>}</div>
 }

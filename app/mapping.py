@@ -63,9 +63,15 @@ def applications(request:Request):
     from .generic_tasks import manifest as generic_manifest
     generic=generic_manifest()
     generic['enabled']=enabled and generic['enabled']
+    from .generic_registry import list_applications
+    registered=[]
+    for item in list_applications(include_disabled=True):
+        item=dict(item); item['kind']='generic'; item['input_type']='generic'
+        item['enabled']=(request.app.state.engine.backend=='k3s') and item.get('status')=='ENABLED'
+        registered.append(item)
     return [{'id':'video-analysis','name':'视频分析','enabled':True,'input_type':'video','execution_mode':'task_session'},
             {'id':ID,'name':'航拍建图','enabled':enabled,'input_type':'photo_bundle','execution_mode':'batch_job'},
-            generic]
+            generic, *registered]
 
 @router.get('/api/datasets')
 def datasets():

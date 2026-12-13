@@ -20,7 +20,7 @@ class Kube:
         return await asyncio.to_thread(fn,*args,**kwargs,_request_timeout=(3,8))
     async def nodes(self):
         nodes=await self.call(self.core.list_node,label_selector=LABEL)
-        pods=await self.call(self.core.list_namespaced_pod,self.namespace,label_selector='app in (changan-video,changan-mapping)')
+        pods=await self.call(self.core.list_namespaced_pod,self.namespace,label_selector='app in (changan-video,changan-mapping,changan-generic)')
         output=[]
         for n in nodes.items:
             labels=n.metadata.labels; ready=any(c.type=='Ready' and c.status=='True' for c in n.status.conditions or [])
@@ -93,6 +93,50 @@ def job_manifest(a, workload, params):
           'volumeMounts':[{'name':'payload','mountPath':'/run/task','readOnly':True},{'name':'work','mountPath':'/work'},{'name':'tmp','mountPath':'/tmp'}]}],
          'volumes':[{'name':'payload','secret':{'secretName':name,'defaultMode':288}},
                     {'name':'work','emptyDir':{'sizeLimit':'2Gi'}},{'name':'tmp','emptyDir':{'sizeLimit':'128Mi'}}]}}}}
+
+
+def generic_job_manifest(a, workload, params):
+    """A registered application Job. The application image is already responsible for
+    speaking the platform protocol; no user-supplied task command reaches this path."""
+    manifest = job_manifest(a, workload, params)
+    for meta in (manifest['metadata'], manifest['spec']['template']['metadata']):
+        meta['labels'].update({'app':'changan-generic','changan.io/application':workload['public_id']})
+    spec = manifest['spec']['template']['spec']; container = spec['containers'][0]
+    container['name'] = 'generic'
+    container['command'] = list(workload['command'])
+    if workload.get('args'): container['args'] = list(workload['args'])
+    policy = workload.get('resource_policy', {})
+    cpu = str(params.get('min_cpu_cores', policy.get('min_cpu_cores', 1)))
+    memory = str(max(256, params.get('min_memory_mb', policy.get('min_memory_mb', 4096)))) + 'Mi'
+    workspace = str(max(1, params.get('workspace_gb', policy.get('workspace_gb', 16)))) + 'Gi'
+    container['resources'] = {'requests': {'cpu':cpu, 'memory':memory, 'ephemeral-storage':workspace},
+                              'limits': {'cpu':cpu, 'memory':memory, 'ephemeral-storage':workspace}}
+    env = container['env']
+    env.extend([{'name':'CHANGAN_TASK_PAYLOAD','value':'/run/task/payload.json'},
+                {'name':'CHANGAN_TASK_BASE_URL','value':workload['base_url']},
+                {'name':'CHANGAN_TASK_ATTEMPT_TOKEN','value':a['token']},
+                {'name':'CHANGAN_TASK_POD_UID','valueFrom':{'fieldRef':{'fieldPath':'metadata.uid'}}},
+                {'name':'HOME','value':'/work'}, {'name':'TMPDIR','value':'/tmp'}])
+    if policy.get('backend') == 'gpu' or params.get('min_gpu_count', 0):
+        spec['runtimeClassName'] = 'nvidia'
+        count = str(max(1, int(params.get('min_gpu_count', policy.get('min_gpu_count', 1)))))
+        container['resources']['requests']['nvidia.com/gpu'] = count
+        container['resources']['limits']['nvidia.com/gpu'] = count
+    mounts=[{'name':'payload','mountPath':'/run/task','readOnly':True},{'name':'work','mountPath':'/work'},{'name':'tmp','mountPath':'/tmp'}]
+    agent_env=[{'name':'POD_UID','valueFrom':{'fieldRef':{'fieldPath':'metadata.uid'}}},
+               {'name':'POD_NAME','valueFrom':{'fieldRef':{'fieldPath':'metadata.name'}}},
+               {'name':'KUBE_NODE_NAME','valueFrom':{'fieldRef':{'fieldPath':'spec.nodeName'}}}]
+    spec['initContainers']=[{'name':'generic-inputs','image':workload['agent_image'],'imagePullPolicy':'IfNotPresent',
+        'command':['python3','-u','/opt/changan/generic_agent.py'],'args':['--prepare'],'env':agent_env,
+        'resources':{'requests':{'cpu':'50m','memory':'128Mi'},'limits':{'cpu':'250m','memory':'256Mi'}},
+        'securityContext':{'allowPrivilegeEscalation':False,'readOnlyRootFilesystem':True,'capabilities':{'drop':['ALL']}},
+        'volumeMounts':mounts}]
+    spec['containers'].append({'name':'generic-agent','image':workload['agent_image'],'imagePullPolicy':'IfNotPresent',
+        'command':['python3','-u','/opt/changan/generic_agent.py'],'args':['--watch'],'env':agent_env,
+        'resources':{'requests':{'cpu':'50m','memory':'128Mi'},'limits':{'cpu':'250m','memory':'256Mi'}},
+        'securityContext':{'allowPrivilegeEscalation':False,'readOnlyRootFilesystem':True,'capabilities':{'drop':['ALL']}},
+        'volumeMounts':mounts})
+    return manifest
 
 
 def session_manifest(session, workload, params, remaining_seconds):

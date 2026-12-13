@@ -104,3 +104,7 @@ python scripts/manage.py start
 `python -m pytest -q` 运行管理端回归，`web/playwright.k3s.config.js` 运行真实容器浏览器验收。完整故障验收脚本 `scripts/integration_k3s.py --faults` 仅允许 data/k3s-validation、8410/8411 的隔离实例，包含管理服务重启、Pod 中断和缺失镜像；不要对正常业务实例运行故障测试。报告中区分真实 K3s 运行与模拟 API 单元测试。
 
 旧数据库采用增量列迁移，历史任务仍可查看，旧记录 backend=process，不补造 Job/Pod。升级前的数据库和前端备份位于 data/backups/20261107-k3s。需要回退时先停止新任务并确认容器全部清理，再切换 CHANGAN_BACKEND=process、重启管理服务和旧执行器。旧进程后端作为维护兼容路径保留，日常平台不启动它。
+
+## 通用应用执行配置
+
+通用应用由管理员在页面“通用应用”中登记。管理服务需要设置`CHANGAN_GENERIC_AGENT_IMAGE`为包含`/opt/changan/generic_agent.py`的固定摘要镜像；应用登记的`image`为应用主容器镜像，任务提交者不会覆盖镜像或命令。输入、参数、资源和成果约定见[通用应用登记与任务使用手册](通用应用登记与任务使用手册.md)。

@@ -11,6 +11,7 @@ from .engine import Engine
 from .alerts import router as alerts_router
 from .mapping import MappingInput, router as mapping_router
 from .schemas import TaskInput,GenericTaskInput,NodeInput,StrategyInput,CandidateInput,template_params
+from . import generic_registry
 from .capabilities import run_capabilities, connector_call, redact
 from .pool_bridge import PoolBridge
 from .pool_routes import router as pool_platform_router
@@ -74,6 +75,34 @@ def internal(x_internal_token:str=Header(default='')):
 def health(): return {'status':'ok','service':'changan-orchestrator','version':'0.9.0','time':time.time()}
 def execution_environment():
     return {'mode':engine.backend,'cluster_id':os.getenv('CHANGAN_CLUSTER_ID','changan-dev'),'environment_note':os.getenv('CHANGAN_ENVIRONMENT_NOTE','开发服务器逻辑节点；未完成 THOR 实机验证')}
+
+@app.get('/api/generic-applications')
+def generic_applications():
+    return generic_registry.list_applications(include_disabled=True)
+
+@app.post('/api/generic-applications')
+def register_generic_application(body:dict):
+    try:
+        return generic_registry.save(body)
+    except (ValueError, TypeError, KeyError) as e:
+        raise HTTPException(422, str(e)) from e
+
+@app.get('/api/generic-applications/{application_id}/{version}')
+def generic_application(application_id:str, version:str):
+    row=generic_registry.get(application_id,version)
+    if not row: raise HTTPException(404,'应用版本不存在')
+    return row
+
+@app.put('/api/generic-applications/{application_id}/{version}')
+def update_generic_application(application_id:str,version:str,body:dict):
+    body={**body,'id':application_id,'version':version}
+    try:return generic_registry.save(body)
+    except (ValueError,TypeError,KeyError) as e:raise HTTPException(422,str(e)) from e
+
+@app.delete('/api/generic-applications/{application_id}/{version}')
+def delete_generic_application(application_id:str,version:str):
+    if not generic_registry.delete(application_id,version): raise HTTPException(404,'应用版本不存在')
+    return {'deleted':application_id+'@'+version}
 
 @app.get('/api/overview/tasks')
 def task_overview(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
@@ -269,14 +298,16 @@ def task_video(id:str):
 @app.get('/api/tasks/{id}/artifacts/{attempt}/{name}')
 def artifact(id:str,attempt:str,name:str):
     from .mapping import ARTIFACTS,MIME
-    ARTIFACTS=ARTIFACTS|{'collaboration.json'}
-    if name not in ['preview-0.jpg','preview-1.jpg','preview-2.jpg'] and name not in ARTIFACTS:raise HTTPException(404)
-    if name in ARTIFACTS and not db.query("SELECT f.name FROM artifacts f JOIN attempts a ON a.id=f.attempt_id JOIN tasks t ON t.id=a.task_id JOIN segments s ON s.id=a.segment_id WHERE f.attempt_id=? AND f.name=? AND t.id=? AND t.status='SUCCEEDED' AND a.status='SUCCEEDED' AND s.active_attempt=a.id",(attempt,name,id),one=True):raise HTTPException(404)
-    a=db.query('SELECT id FROM attempts WHERE id=? AND task_id=?',(attempt,id),one=True)
-    if not a:raise HTTPException(404)
+    MIME=MIME|{'bin':'application/octet-stream','txt':'text/plain','csv':'text/csv'}
+    a=db.query('SELECT id,workload,status FROM attempts WHERE id=? AND task_id=?',(attempt,id),one=True)
+    t=db.query('SELECT status,metadata FROM tasks WHERE id=?',(id,),one=True)
+    if not a or not t or t['status']!='SUCCEEDED' or a['status']!='SUCCEEDED': raise HTTPException(404)
+    w=db.loads(a.get('workload'),{}); allowed=set(w.get('output_schema',{}).get('files',{})) if w.get('id')=='generic' else (ARTIFACTS|{'collaboration.json'})
+    if name not in ['preview-0.jpg','preview-1.jpg','preview-2.jpg'] and name not in allowed: raise HTTPException(404)
+    if name in allowed and not db.query("SELECT f.name FROM artifacts f JOIN attempts a ON a.id=f.attempt_id JOIN segments s ON s.id=a.segment_id WHERE f.attempt_id=? AND f.name=? AND a.task_id=? AND s.active_attempt=a.id",(attempt,name,id),one=True): raise HTTPException(404)
     path=DATA/'tasks'/id/attempt/name
-    if not path.exists():raise HTTPException(404)
-    return FileResponse(path,media_type=MIME.get(name.rsplit('.',1)[-1]),filename=name if name in ARTIFACTS and name!='preview.jpg' else None)
+    if not path.exists(): raise HTTPException(404)
+    return FileResponse(path,media_type=MIME.get(name.rsplit('.',1)[-1],'application/octet-stream'),filename=name)
 @app.get('/internal/segments/{id}',dependencies=[Depends(internal)])
 def segment(id:str):
     s=db.query('SELECT path FROM segments WHERE id=?',(id,),one=True)

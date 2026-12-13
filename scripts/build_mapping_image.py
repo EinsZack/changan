@@ -35,7 +35,7 @@ def main():
         h=hashlib.sha256(raw).hexdigest();(cache/h).write_bytes(raw);return {'digest':'sha256:'+h,'size':len(raw),'mediaType':media}
     layer=io.BytesIO()
     with tarfile.open(fileobj=layer,mode='w') as t:
-        for file in ['workers/mapping_worker.py','workers/photo_bundle.py','workers/mapping_pipeline_worker.py','workers/mapping_odx_stage.py']:
+        for file in ['workers/mapping_worker.py','workers/photo_bundle.py','workers/mapping_pipeline_worker.py','workers/mapping_odx_stage.py','workers/generic_agent.py','workers/generic_demo.py']:
             raw=(ROOT/file).read_bytes();i=tarfile.TarInfo('opt/changan/'+Path(file).name);i.size=len(raw);i.mode=0o644;t.addfile(i,io.BytesIO(raw))
     raw=layer.getvalue();layers=[dict(l,mediaType='application/vnd.oci.image.layer.v1.tar+gzip') for l in m['layers']];layers.append(descriptor(gzip.compress(raw,mtime=0),'application/vnd.oci.image.layer.v1.tar+gzip'))
     cfg['rootfs']['diff_ids'].append('sha256:'+hashlib.sha256(raw).hexdigest());cfg['config'].update(Entrypoint=['python3','-u','/opt/changan/mapping_worker.py'],Cmd=[],WorkingDir='/code');cfg.setdefault('history',[]).append({'created_by':'changan mapping batch adapter'})

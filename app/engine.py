@@ -131,9 +131,13 @@ class Engine:
         algorithm={'body':db.dumps(frozen)} if frozen else db.query("SELECT body FROM configs WHERE id=? AND category='algorithm'",(params['algorithm'],),one=True)
         scheduling_params=dict(params)
         mapping=params.get('executor_workflow',params.get('workflow_id'))=='aerial-mapping-odx'
+        generic=params.get('task_type')=='generic' and not mapping
         if mapping:
             from .mapping import candidate_params
             scheduling_params=candidate_params(params)
+        elif generic:
+            scheduling_params.update({'min_cpu_cores':params.get('min_cpu_cores',1),'min_gpu_count':params.get('min_gpu_count',0),
+                                      'min_memory_mb':params.get('min_memory_mb',4096),'architecture':params.get('architecture')})
         if self.containers:
             floor=db.loads(task['metadata'],{}).get('application',{}).get('container_memory_floor_mb',0)
             scheduling_params['min_memory_mb']=max(params['min_memory_mb'],floor)
@@ -171,8 +175,10 @@ class Engine:
             c.execute("UPDATE segments SET active_attempt=?,status='DISPATCHING' WHERE id=?",(aid,segment['id']))
             db.event(task['id'],'decision',{'stage':'schedule','state':'SUCCEEDED','decision':decision},aid,c)
         node=db.query('SELECT * FROM nodes WHERE id=?',(decision['target_node'],),one=True)
-        if mapping:
-            payload={'task_id':task['id'],'segment_id':segment['id'],'attempt_id':aid,'token':token,'target_node':node['id'],'input_sha256':db.loads(task['metadata'])['input']['sha256'],'params':params}
+        if mapping or generic:
+            meta=db.loads(task['metadata']); payload={'task_id':task['id'],'segment_id':segment['id'],'attempt_id':aid,'token':token,
+                'target_node':node['id'],'input_sha256':meta['input']['sha256'],'params':params,
+                'parameters':params.get('parameters',{}),'inputs':params.get('inputs',{})}
             try:await self.containers.submit(task,segment,aid,payload)
             except Exception as e:db.event(task['id'],'delivery_unknown',{'stage':'execute','state':'UNKNOWN','error_type':type(e).__name__},aid)
             return
