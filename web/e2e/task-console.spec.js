@@ -114,11 +114,13 @@ test('通用任务按登记字段生成表单，预览与提交共享应用版�
      parameter_schema:{properties:{concurrency:{type:'integer',title:'CPU 并行度',minimum:1,maximum:8,default:4}}},
      resource_policy:{backend:{default:'cpu'},workspace_gb:{type:'integer',title:'工作空间',default:32}}}
   ]}));
-  await page.route('**/api/datasets',route=>route.fulfill({json:[{id:'dataset_0123456789abcdef',name:'照片.zip',bytes:50,image_count:8,sha256:'0'.repeat(64)}]}));
+  await page.route('**/api/datasets',route=>route.fulfill({json:[{id:'dataset_1111111111111111',name:'其他.zip',bytes:55,image_count:6,sha256:'1'.repeat(64)},{id:'dataset_0123456789abcdef',name:'照片.zip',bytes:50,image_count:8,sha256:'0'.repeat(64)}]}));
   await page.goto('/?page=tasks');
   await page.getByRole('button',{name:'新建任务'}).click();
   await page.getByLabel('任务类型').selectOption('generic');
   await expect(page.getByLabel('CPU 并行度')).toHaveValue('4');
+  await expect(page.getByRole('button',{name:'创建并运行'})).toBeDisabled();
+  await page.getByLabel('照片数据集').selectOption('dataset_0123456789abcdef');
   const preview=page.waitForRequest(r=>r.url().endsWith('/api/scheduling/candidates')&&r.postDataJSON().params.parameters?.concurrency===2);
   await page.getByLabel('CPU 并行度').fill('2');
   const params=(await preview).postDataJSON().params;

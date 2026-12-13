@@ -33,7 +33,7 @@ function BatchForm({app,applications,select,onCreate,onType,onClose,request,temp
   const updateResource=(k,v)=>setResources(s=>({...s,[k]:v}));
   useEffect(()=>{
     let live=true;
-    request('/api/datasets').then(rows=>{if(live){setDatasets(rows);setSource(rows[0]?.id||'')}})
+    request('/api/datasets').then(rows=>{if(live){setDatasets(rows);setSource(current=>current||(rows.length===1?rows[0].id:''))}})
       .catch(e=>{if(live)setError(e.message)});
     return ()=>{live=false};
   },[request]);
