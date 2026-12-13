@@ -13,17 +13,17 @@ import './nodeScope.css';
 const poolReason=r=>r.startsWith('资源池');
 const splitList=v=>v.split(/[，,\s]+/).map(s=>s.trim()).filter(Boolean);
 
-export default function NodeScope({request,params,setField,duration=4,inputBytes=0,single=false,minManual=1,showCapacity=true,poolLinks=true,onMode}){
+export default function NodeScope({request,params,previewParams,setField,duration=4,inputBytes=0,single=false,minManual=1,showCapacity=true,poolLinks=true,onMode}){
  const [mode,setMode]=useState(params.node_ids?.length?'manual':'auto');
  useEffect(()=>{onMode?.(mode)},[mode,onMode]);
  const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[clusters,setClusters]=useState([]);
  const [labels,setLabels]=useState((params.pool_labels||[]).join(', '));
  useEffect(()=>{request('/api/v1/clusters').then(r=>setClusters(r.items||[])).catch(()=>setClusters([]))},[request]);
  // Preview without the manual scope so every node shows its own verdict.
- const probe=useMemo(()=>JSON.stringify({params:{...params,node_ids:[]},duration_seconds:duration,input_bytes:inputBytes}),[params,duration,inputBytes]);
+ const probe=useMemo(()=>JSON.stringify({params:previewParams||{...params,node_ids:[]},duration_seconds:duration,input_bytes:inputBytes}),[params,previewParams,duration,inputBytes]);
  useEffect(()=>{
-  if(params.workflow_id==='aerial-mapping-odx'&&!params.source){setData(null);return}
-  let live=true;const h=setTimeout(async()=>{setBusy(true);try{const r=await request('/api/scheduling/candidates',{method:'POST',body:probe});if(live){setData(r);setError('')}}catch(e){if(live)setError(e.message)}finally{if(live)setBusy(false)}},350);
+  if((params.workflow_id==='aerial-mapping-odx'||previewParams)&&!params.source){setData(null);return}
+  let live=true;const h=setTimeout(async()=>{setBusy(true);try{const r=await request('/api/scheduling/candidates',{method:'POST',body:probe});if(live){setData(r);setError('')}}catch(e){if(live){setData(null);setError(e.message)}}finally{if(live)setBusy(false)}},350);
   return()=>{live=false;clearTimeout(h)};
  },[probe,request,params.workflow_id,params.source]);
  const chosen=params.node_ids||[];
@@ -56,7 +56,7 @@ export default function NodeScope({request,params,setField,duration=4,inputBytes
     <td>{r.reasons.length?<div className="scope-reasons">{r.reasons.map(x=><span key={x} className={poolReason(x)?'pool':'exec'}>{poolReason(x)?'资源池':'执行侧'} · {x.replace(/^资源池：/,'')}</span>)}</div>:<small>{r.estimate_source}</small>}{pool.mode&&pool.mode!=='enforce'&&pool.reasons?.length>0&&<small className="scope-observe">资源池 {pool.mode} 模式：{pool.reasons.join('；')}（仅观察）</small>}</td>
     <td>{r.eligible?r.score:'—'}</td>
    </tr>})}
-   {!rows.length&&<tr><td colSpan={mode==='manual'?5:4}>{busy?'正在核对候选节点…':params.workflow_id==='aerial-mapping-odx'&&!params.source?'选择照片数据集后核对候选节点':'暂无执行节点'}</td></tr>}
+   {!rows.length&&<tr><td colSpan={mode==='manual'?5:4}>{busy?'正在核对候选节点…':(params.workflow_id==='aerial-mapping-odx'||previewParams)&&!params.source?'选择照片数据集后核对候选节点':'暂无执行节点'}</td></tr>}
   </tbody></table></div>
   <p className={'note'+(manualShort||(mode==='manual'&&chosen.length&&!selectedEligible.length)?' caution':'')}>
    {mode==='auto'

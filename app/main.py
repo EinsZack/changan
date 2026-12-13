@@ -10,7 +10,7 @@ from .cluster_operations import TASK_CLUSTER_FILTER
 from .engine import Engine
 from .alerts import router as alerts_router
 from .mapping import MappingInput, router as mapping_router
-from .schemas import TaskInput,NodeInput,StrategyInput,CandidateInput,template_params
+from .schemas import TaskInput,GenericTaskInput,NodeInput,StrategyInput,CandidateInput,template_params
 from .capabilities import run_capabilities, connector_call, redact
 from .pool_bridge import PoolBridge
 from .pool_routes import router as pool_platform_router
@@ -88,6 +88,8 @@ def task_overview(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, l
         rows = conn.execute(f"""
             SELECT id, name, status, created, finished, completed, total, trigger_type,
                    json_extract(params, '$.workflow_id') AS workflow_id,
+                   json_extract(params, '$.task_type') AS task_type,
+                   json_extract(params, '$.application_id') AS application_id,
                    json_extract(params, '$.algorithm') AS algorithm
             FROM tasks
             ORDER BY (status IN ({placeholders})), created DESC, id DESC
@@ -96,7 +98,7 @@ def task_overview(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, l
         items = []
         for row in rows:
             item = dict(row)
-            item['params'] = {key: item.pop(key) for key in ('workflow_id', 'algorithm')}
+            item['params'] = {key: value for key in ('workflow_id', 'task_type', 'application_id', 'algorithm') if (value := item.pop(key)) is not None}
             items.append(item)
     return {**execution_environment(), 'totals': totals, 'items': items,
             'page': page, 'page_size': page_size, 'pages': pages, 'total': count}
@@ -135,15 +137,24 @@ def nodes(): return engine.nodes()
 @app.post('/api/scheduling/candidates')
 def candidates(body:CandidateInput):
     from .scheduler import choose
-    row=db.query("SELECT body FROM configs WHERE category='algorithm' AND id=?",(body.params.algorithm,),one=True)
-    if not row: raise HTTPException(422,'调度算法不存在')
+    generic=isinstance(body.params,GenericTaskInput)
     params=body.params.model_dump()
+    if generic:
+        from .generic_tasks import adapt
+        from .mapping import dataset
+        try:
+            params=adapt(body.params).model_dump()
+            size=dataset(params['source'])['bytes']
+        except ValueError as e: raise HTTPException(422,str(e)) from e
     if params.get('workflow_id')=='aerial-mapping-odx':
         from .mapping import candidate_params
         params=candidate_params(params)
-    result=choose(engine.nodes(),params,body.duration_seconds,body.input_bytes,db.loads(row['body']))
+    row=db.query("SELECT body FROM configs WHERE category='algorithm' AND id=?",(params['algorithm'],),one=True)
+    if not row: raise HTTPException(422,'调度算法不存在')
+    result=choose(engine.nodes(),params,body.duration_seconds,size if generic else body.input_bytes,db.loads(row['body']))
     result['requirements']=params
-    result['workflow_id']=params.get('workflow_id')
+    result['workflow_id']='generic-batch' if generic else params.get('workflow_id')
+    if generic: result['application_id']=body.params.application_id
     result['resource_source']='external_pool' if engine.resource_provider.enabled else ('kubernetes' if engine.containers else 'worker_adapter')
     result['snapshot_policy_seconds']=8
     return result
@@ -197,7 +208,7 @@ def segment_video(task_id:str,segment_id:str):
     return FileResponse(row['path'],media_type='video/mp4')
 
 @app.post('/api/tasks')
-def create_task(body:MappingInput|TaskInput,idempotency_key:str|None=Header(default=None)):
+def create_task(body:MappingInput|TaskInput|GenericTaskInput,idempotency_key:str|None=Header(default=None)):
     try: id=engine.create(body,key=idempotency_key)
     except ValueError as e: raise HTTPException(422,str(e))
     return {'id':id,'task':db.task_detail(id)}
@@ -238,7 +249,10 @@ def rerun(id:str):
     t=db.task_detail(id)
     if not t:raise HTTPException(404)
     p=t['params'];p['name']=t['name'][:115]+' · 重跑'
-    return {'id':engine.create(MappingInput(**p) if p.get('workflow_id')=='aerial-mapping-odx' else TaskInput(**p))}
+    if p.get('task_type')=='generic':
+        p={**t['metadata']['generic_request'],'name':p['name']}
+    try: return {'id':engine.create(template_params(p))}
+    except ValueError as e: raise HTTPException(422,str(e)) from e
 @app.get('/api/tasks/{id}/export')
 def export(id:str,format:str='json'):
     t=task(id)
@@ -250,7 +264,7 @@ def export(id:str,format:str='json'):
 @app.get('/api/tasks/{id}/video')
 def task_video(id:str):
     t=task(id)
-    if t['params'].get('workflow_id')=='aerial-mapping-odx':raise HTTPException(404,'建图任务不是视频源')
+    if t['params'].get('workflow_id')=='aerial-mapping-odx' or t['params'].get('task_type')=='generic':raise HTTPException(404,'此任务不是视频源')
     return FileResponse(engine.source_path(t['source']))
 @app.get('/api/tasks/{id}/artifacts/{attempt}/{name}')
 def artifact(id:str,attempt:str,name:str):

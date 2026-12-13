@@ -25,7 +25,7 @@ def test_upload_and_submit(monkeypatch):
     r=client.post('/api/tasks',json=p,headers={'Idempotency-Key':'map1'});assert r.status_code==200,r.text;t=r.json()['task'];assert t['work_units'][0]['kind']=='photo_reconstruction' and t['total']==1
     assert client.post('/api/tasks',json=p,headers={'Idempotency-Key':'map1'}).json()['id']==t['id'];assert client.post('/api/tasks',json=p|{'sample_fps':12}).status_code==422
     assert client.post('/api/tasks',json={'workflow_id':'generic','source':'demo'}).status_code==422
-    assert [v['id'] for v in client.get('/api/applications').json()]==['video-analysis',mapping.ID]
+    assert [v['id'] for v in client.get('/api/applications').json()]==['video-analysis',mapping.ID,'generic-aerial-mapping']
 
 @pytest.mark.parametrize('extra',[[('../wrong',b'x')],[('set/images/bad.JPG',b'bad')],[('other/images/z.jpg',b'\xff\xd8\xff')]])
 def test_invalid_dataset(extra):
@@ -85,7 +85,8 @@ async def test_batch_job_quota_event_and_no_fake_success():
 def test_invalid_registry_digest(monkeypatch):
     monkeypatch.setenv('CHANGAN_MAPPING_IMAGE','registry/odx@sha256:bad')
     with pytest.raises(ValueError):mapping.application()
-    assert not mapping.applications()[1]['enabled']
+    apps=TestClient(app).get('/api/applications').json()
+    assert not apps[1]['enabled'] and not apps[2]['enabled']
 
 @pytest.mark.asyncio
 async def test_independent_discovery_and_video_metric_after_mapping():

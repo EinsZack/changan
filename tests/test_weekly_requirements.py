@@ -1,3 +1,5 @@
+# Route tests close only the HTTP client; running lifespan would shut down the shared engine and pool.
+from contextlib import closing
 import time
 import pytest
 from fastapi.testclient import TestClient
@@ -19,7 +21,7 @@ def test_candidate_api_live_tags_and_memory(monkeypatch):
     from unittest.mock import AsyncMock
     monkeypatch.setattr(main.engine, "refresh", AsyncMock())
     set_node()
-    with TestClient(app) as client:
+    with closing(TestClient(app)) as client:
         result=client.post('/api/scheduling/candidates',json={'params':{'required_tags':['cpu'],'min_memory_mb':512}})
         assert result.status_code==200
         assert next(x for x in result.json()['candidates'] if x['node_id']=='lab-1')['eligible']
@@ -29,7 +31,7 @@ def test_candidate_api_live_tags_and_memory(monkeypatch):
         assert not db.query("SELECT id FROM tasks")
 
 def test_candidate_rejects_bad_input():
-    with TestClient(app) as client:
+    with closing(TestClient(app)) as client:
         assert client.post('/api/scheduling/candidates',json={'input_bytes':-1}).status_code==422
         assert client.post('/api/scheduling/candidates',json={'params':{'algorithm':'missing'}}).status_code==422
 
@@ -83,7 +85,7 @@ async def test_brief_failure_keeps_last_state():
     await e.close()
 
 def test_video_source_path_validation():
-    with TestClient(app) as client:
+    with closing(TestClient(app)) as client:
         assert client.get('/api/sources/not-allowed/video').status_code==404
         r=client.get('/api/sources/demo/video',headers={'Range':'bytes=0-511'})
         assert r.status_code==206 and len(r.content)==512
@@ -93,7 +95,7 @@ async def test_segment_endpoint_requires_parent_match(tmp_path):
     e,tid=seeded()
     f=tmp_path/'test.mp4';f.write_bytes(b'video')
     db.execute("UPDATE segments SET path=? WHERE id='s1'",(str(f),))
-    with TestClient(app) as client:
+    with closing(TestClient(app)) as client:
         assert client.get('/api/tasks/wrong/segments/s1/video').status_code==404
         assert client.get(f'/api/tasks/{tid}/segments/s1/video').content==b'video'
     await e.close()

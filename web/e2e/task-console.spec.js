@@ -103,3 +103,29 @@ test('资源需求查询带入的节点范围预填到新建任务', async ({pag
   await expect(scope.getByRole('checkbox', {name: '指定 thor3'})).toBeChecked();
   await expect(scope.getByRole('checkbox', {name: '指定 thor2'})).not.toBeChecked();
 });
+
+test('通用任务按登记字段生成表单，预览与提交共享应用版本和参数', async ({page}) => {
+  const posted=[];
+  await mockApi(page,posted);
+  await page.route('**/api/applications',route=>route.fulfill({json:[
+    {id:'video-analysis',name:'视频分析',enabled:true},
+    {id:'generic-aerial-mapping',name:'通用建图',kind:'generic',enabled:true,version:'1.0.0',
+     input_schema:{properties:{photos:{title:'照片数据集'}}},
+     parameter_schema:{properties:{concurrency:{type:'integer',title:'CPU 并行度',minimum:1,maximum:8,default:4}}},
+     resource_policy:{backend:{default:'cpu'},workspace_gb:{type:'integer',title:'工作空间',default:32}}}
+  ]}));
+  await page.route('**/api/datasets',route=>route.fulfill({json:[{id:'dataset_0123456789abcdef',name:'照片.zip',bytes:50,image_count:8,sha256:'0'.repeat(64)}]}));
+  await page.goto('/?page=tasks');
+  await page.getByRole('button',{name:'新建任务'}).click();
+  await page.getByLabel('任务类型').selectOption('generic');
+  await expect(page.getByLabel('CPU 并行度')).toHaveValue('4');
+  const preview=page.waitForRequest(r=>r.url().endsWith('/api/scheduling/candidates')&&r.postDataJSON().params.parameters?.concurrency===2);
+  await page.getByLabel('CPU 并行度').fill('2');
+  const params=(await preview).postDataJSON().params;
+  expect(params).toMatchObject({task_type:'generic',application_version:'1.0.0',application_id:'generic-aerial-mapping',inputs:{photos:'dataset_0123456789abcdef'},resources:{workspace_gb:32,backend:'cpu'}});
+  await page.getByRole('radio',{name:'手动指定'}).click();
+  await page.getByRole('radio',{name:'指定 thor2'}).check();
+  await page.getByRole('button',{name:'创建并运行'}).click();
+  await expect.poll(()=>posted.length).toBe(1);
+  expect(posted[0]).toEqual({...params,resources:{...params.resources,node_ids:['thor2']}});
+});

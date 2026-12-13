@@ -32,6 +32,9 @@ class Engine:
         if not file.exists(): raise ValueError('上传视频不存在')
         return file
     def create(self,body,trigger='service',strategy=None,key=None):
+        if getattr(body, 'task_type', None)=='generic':
+            from .generic_tasks import create as create_generic
+            return create_generic(self, body, key=key, trigger=trigger, strategy=strategy)
         if body.workflow_id=='aerial-mapping-odx':
             from .mapping import create,MappingInput
             return create(self,body if isinstance(body,MappingInput) else MappingInput(**body.model_dump(exclude_unset=True)),key,trigger,strategy)
@@ -127,7 +130,7 @@ class Engine:
         params=db.loads(task['params']); frozen=db.loads(task['metadata'],{}).get('algorithm_snapshot')
         algorithm={'body':db.dumps(frozen)} if frozen else db.query("SELECT body FROM configs WHERE id=? AND category='algorithm'",(params['algorithm'],),one=True)
         scheduling_params=dict(params)
-        mapping=params.get('workflow_id')=='aerial-mapping-odx'
+        mapping=params.get('executor_workflow',params.get('workflow_id'))=='aerial-mapping-odx'
         if mapping:
             from .mapping import candidate_params
             scheduling_params=candidate_params(params)
@@ -268,7 +271,7 @@ class Engine:
                     db.execute("UPDATE attempts SET status='UNKNOWN' WHERE id=?",(a['id'],))
                     db.event(a['task_id'],'worker_unknown',{'stage':'execute','state':'UNKNOWN','message':'执行端失联，等待核对'},a['id'])
     def aggregate(self,task):
-        if db.loads(task['params']).get('workflow_id')=='aerial-mapping-odx':return  # Mapping publishes only through verified final-stage completion.
+        if db.loads(task['params']).get('workflow_id') in ('aerial-mapping-odx','generic-batch'):return  # Mapping publishes only through verified final-stage completion.
         segments=db.query('SELECT * FROM segments WHERE task_id=? ORDER BY ordinal',(task['id'],))
         if not segments or len(segments)!=task['total'] or any(s['status']!='SUCCEEDED' or not s['result'] for s in segments): return
         counts={}; frames=[]; previews=[]; provenance=[]

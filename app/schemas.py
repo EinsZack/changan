@@ -1,6 +1,31 @@
 from pydantic import BaseModel, Field, ConfigDict
-from typing import Literal
+from typing import Literal, Any
 from .mapping import MappingInput
+class GenericResourceInput(BaseModel):
+    model_config=ConfigDict(extra='forbid', strict=True)
+    backend: Literal['cpu']='cpu'
+    min_memory_mb: int=Field(title="内存预算（MiB）",default=16384,ge=8192,le=49152)
+    workspace_gb: int=Field(title="工作空间（GiB）",default=32,ge=16,le=64)
+    node_ids: list[str]=Field(default_factory=list,max_length=64)
+    required_tags: list[str]=Field(default_factory=list,max_length=20)
+    pool_cluster_id: str|None=Field(default=None,max_length=100)
+    pool_labels: list[str]=Field(default_factory=list,max_length=20)
+
+class GenericTaskInput(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    task_type: Literal['generic']
+    application_id: str=Field(pattern=r'^[a-z0-9][a-z0-9_-]{1,63}$')
+    application_version: str=Field(pattern=r'^\d+\.\d+\.\d+$')
+    name: str=Field(default='通用任务',max_length=120,min_length=1)
+    inputs: dict[str,str]=Field(min_length=1,max_length=8)
+    parameters: dict[str,Any]=Field(default_factory=dict)
+    resources: GenericResourceInput=Field(default_factory=GenericResourceInput)
+    scheduler_algorithm: Literal['resource_aware','round_robin']='resource_aware'
+    priority: int=Field(default=0,ge=0,le=10)
+    deadline_seconds: int=Field(default=14400,ge=300,le=86400)
+    attempt_timeout: int=Field(default=10800,ge=300,le=86400)
+    max_retries: int=Field(default=0,ge=0,le=2)
+
 class TaskInput(BaseModel):
     model_config=ConfigDict(extra='forbid')
     name: str=Field(default='协同视频分析',max_length=120,min_length=1)
@@ -34,17 +59,18 @@ class StrategyInput(BaseModel):
     kind: Literal['service','periodic']='periodic'
     interval_seconds: int=Field(default=300,ge=15,le=86400)
     enabled: bool=True
-    # A strategy binds one of the two template workflows plus its default parameters.
+    # Periodic strategies are limited to the original templates.
     params: MappingInput|TaskInput=Field(default_factory=TaskInput)
 
 class CandidateInput(BaseModel):
     model_config=ConfigDict(extra='forbid')
     # Same body as the task-creation form, so the preview checks exactly what will be submitted.
-    params: MappingInput|TaskInput=Field(default_factory=TaskInput)
+    params: MappingInput|TaskInput|GenericTaskInput=Field(default_factory=TaskInput)
     duration_seconds: float=Field(default=4,gt=0,le=600)
     input_bytes: int=Field(default=0,ge=0,le=8*1024**3)  # photo bundles may reach the 2 GiB upload cap
 
 
-def template_params(data: dict) -> 'MappingInput|TaskInput':
+def template_params(data: dict) -> 'MappingInput|TaskInput|GenericTaskInput':
     """Parse stored task/strategy parameters into the template's own input model."""
+    if data.get('task_type')=='generic': return GenericTaskInput(**data)
     return MappingInput(**data) if data.get('workflow_id')=='aerial-mapping-odx' else TaskInput(**data)

@@ -57,11 +57,15 @@ def dataset(source):
     row['manifest']=db.loads(row['manifest']);return row
 
 @router.get('/api/applications')
-def applications():
-    try: enabled=bool(application()) and os.getenv('CHANGAN_BACKEND','k3s')=='k3s'
+def applications(request:Request):
+    try: enabled=bool(application()) and request.app.state.engine.backend=='k3s'
     except ValueError: enabled=False
+    from .generic_tasks import manifest as generic_manifest
+    generic=generic_manifest()
+    generic['enabled']=enabled and generic['enabled']
     return [{'id':'video-analysis','name':'视频分析','enabled':True,'input_type':'video','execution_mode':'task_session'},
-            {'id':ID,'name':'航拍建图','enabled':enabled,'input_type':'photo_bundle','execution_mode':'batch_job'}]
+            {'id':ID,'name':'航拍建图','enabled':enabled,'input_type':'photo_bundle','execution_mode':'batch_job'},
+            generic]
 
 @router.get('/api/datasets')
 def datasets():
@@ -94,7 +98,7 @@ async def upload_dataset(file:UploadFile=File(...)):
         if not db.query('SELECT id FROM datasets WHERE id=?',(did,),one=True):path.unlink(missing_ok=True)
 
 
-def create(engine,body,key=None,trigger='service',strategy=None):
+def create(engine,body,key=None,trigger='service',strategy=None,*,generic=None):
     if engine.backend!='k3s':raise ValueError('建图模板仅支持K3s容器执行')
     d=dataset(body.source);params=body.model_dump();app=application();now=time.time();tid=db.uid('task')
     if body.execution_mode=='collaborative':
@@ -112,19 +116,28 @@ def create(engine,body,key=None,trigger='service',strategy=None):
     workflow=db.query("SELECT body FROM configs WHERE category='workflow' AND id=?",(ID,),one=True)
     if not workflow or not db.loads(workflow['body']).get('enabled',True):raise ValueError('建图工作流不存在或已禁用')
     meta={'application':app,'input':{k:d[k] for k in ['id','name','bytes','sha256','image_count']},'algorithm_snapshot':db.loads(alg['body']),'workflow_snapshot':db.loads(workflow['body']),'execution_backend':'k3s'}
+    if generic:
+        # Freeze public identity and executable parameters before the task becomes visible.
+        params.update(generic['request'], workflow_id='generic-batch', executor_workflow=ID)
+        meta['generic_request']=generic['request']
+        meta['application'].update(public_id=params['application_id'],public_version=params['application_version'],executor='mapping')
+        meta['output_schema']=generic['output_schema']
     with db.connect() as c:
         c.execute('BEGIN IMMEDIATE')
         if key:
             old=c.execute('SELECT id,params FROM tasks WHERE idempotency_key=?',(key,)).fetchone()
             if old:
-                if MappingInput(**db.loads(old['params'])).model_dump()!=params:raise ValueError('幂等键对应参数不一致')
+                previous=db.loads(old['params'])
+                if not generic and 'task_type' not in previous:
+                    previous=MappingInput(**previous).model_dump()
+                if previous!=params:raise ValueError('幂等键对应参数不一致')
                 return old['id']
         c.execute('INSERT INTO tasks(id,name,source,status,created,updated,params,metadata,total,idempotency_key,started,trigger_type,strategy_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(tid,body.name,body.source,'RUNNING',now,now,db.dumps(params),db.dumps(meta),1,key,now,trigger,strategy))
         if body.execution_mode=='collaborative':
             from .mapping_pipeline import add
             add(c,tid,0,d['path'],'prepare')
         else:c.execute('INSERT INTO segments(id,task_id,ordinal,start,end,path,kind) VALUES(?,?,0,0,0,?,?)',(db.uid('unit'),tid,d['path'],'photo_reconstruction'))
-        db.event(tid,'created',{'stage':'validate','state':'SUCCEEDED','application_id':ID,'image_count':d['image_count'],'trigger_type':trigger,'strategy_id':strategy},conn=c)
+        db.event(tid,'created',{'stage':'validate','state':'SUCCEEDED','application_id':params.get('application_id',ID),'image_count':d['image_count'],'trigger_type':trigger,'strategy_id':strategy},conn=c)
     return tid
 
 
@@ -178,7 +191,7 @@ async def submit(controller,task,unit,aid,payload):
         payload.update(phase=spec['phase'],submodel=spec['submodel'],inputs=entries,pipeline_version=app.get('pipeline_version',1))
     db.execute("UPDATE attempts SET workload=?,cleanup_state='PENDING',backend='k3s' WHERE id=?",(db.dumps(w),aid));payload.update(base_url=base,input_url=base+'/input',callback_url=base+'/events',params=params)
     job=await controller.client().submit(manifest(a,w,params),payload);save(a,{'job_uid':job.metadata.uid});stage(a,'SUBMITTED','建图Job已提交，等待目标Thor执行')
-    db.event(a['task_id'],'job_submitted',{'stage':'execute','state':'SUBMITTED','job_name':w['job_name'],'job_uid':job.metadata.uid,'image':w['image'],'application_id':ID},aid)
+    db.event(a['task_id'],'job_submitted',{'stage':'execute','state':'SUBMITTED','job_name':w['job_name'],'job_uid':job.metadata.uid,'image':w['image'],'application_id':w.get('public_id',ID)},aid)
 
 
 def required(preset):
@@ -239,5 +252,9 @@ def complete(a,body):
             from .mapping_pipeline import complete as complete_stage
             complete_stage(a,r,c)
             return {'accepted':True}
+        if w.get('public_id'):
+            roles=db.loads(c.execute('SELECT metadata FROM tasks WHERE id=?',(a['task_id'],)).fetchone()[0])['output_schema']['files']
+            r=dict(r,executor_application_id=r['application_id'],application_id=w['public_id'],application_version=w['public_version'],
+                   artifacts=[dict(item,role=roles[item['name']]) for item in r['artifacts']])
         c.execute("UPDATE tasks SET status='SUCCEEDED',completed=1,finished=?,updated=?,result=? WHERE id=?",(now,now,db.dumps(r),a['task_id']));db.event(a['task_id'],'stage',{'stage':'complete','state':'SUCCEEDED','message':'K3s进程成功且必需建图成果已持久化'},a['id'],c)
     return {'accepted':True}

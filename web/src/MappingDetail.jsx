@@ -88,7 +88,7 @@ export default function MappingDetail({task,events,request,action,open,busy}) {
     const id=tabs[next][0];setTab(id);tabList.current?.querySelector(`[data-pane="${id}"]`)?.focus();
   }
   return <div className="mapping-detail">
-    <div className="page-title"><div><span className="eyebrow">航拍建图 · {task.id}</span><h1>{task.name}</h1>
+    <div className="page-title"><div><span className="eyebrow">{task.params.task_type==='generic'?`通用任务 · 航拍建图 v${task.params.application_version}`:'航拍建图'} · {task.id}</span><h1>{task.name}</h1>
       <p>{stamp(task.created)} · {task.trigger_type==='periodic'?'周期触发':'服务触发'} · {algorithms[p.algorithm]||p.algorithm}</p></div>
       <div className="button-row">
         <a className="button" href={`/api/tasks/${task.id}/export`} download><Download size={15}/>导出证据</a>
