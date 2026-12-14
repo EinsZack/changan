@@ -93,6 +93,25 @@ async def test_attempt_auth_fencing_and_artifact_digest(tmp_path):
     await e.close()
 
 @pytest.mark.asyncio
+async def test_generic_artifact_upload_is_persisted_for_final_validation():
+    e,c,tid=seed_container()
+    a=db.query("SELECT * FROM attempts WHERE id='a1'",one=True)
+    w=workload(a)|{
+        'id':'generic','public_id':'generic-python-demo','public_version':'1.0.0',
+        'output_schema':{'files':{'result.json':'summary'},'required':['result.json']},
+        'resource_policy':{'max_output_bytes':1024}
+    }
+    db.execute("UPDATE attempts SET workload=? WHERE id='a1'",(db.dumps(w),))
+    content=b'{\"ok\":true}'; digest=hashlib.sha256(content).hexdigest()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
+        response=await client.put('/internal/container/a1/artifacts/result.json',content=content,headers=headers()|{'x-content-sha256':digest})
+        assert response.status_code==200,response.text
+    stored=db.query("SELECT bytes,sha256 FROM artifacts WHERE attempt_id='a1' AND name='result.json'",one=True)
+    assert stored=={'bytes':len(content),'sha256':digest}
+    await e.close()
+
+
+@pytest.mark.asyncio
 async def test_duplicate_pod_cannot_claim_same_attempt():
     e,c,tid=seed_container();c.kube=FakeKube(job(),[pod(uid='p2')])
     db.execute("UPDATE nodes SET snapshot=? WHERE id='lab-1'",(db.dumps({'kube_node':'agent-0'}),))

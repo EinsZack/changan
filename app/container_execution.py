@@ -369,7 +369,7 @@ async def upload_artifact(aid:str,name:str,request:Request):
                 stored=c.execute('SELECT sha256 FROM artifacts WHERE attempt_id=? AND name=?',(aid,name)).fetchone() if mapping else None
                 if (stored[0] if stored else sha(destination))!=digest.hexdigest():raise HTTPException(409,'已上传产物不可更改')
             else:tmp.replace(destination)
-            if mapping:c.execute('INSERT OR IGNORE INTO artifacts(attempt_id,name,bytes,sha256) VALUES(?,?,?,?)',(aid,name,size,digest.hexdigest()))
+            if mapping or generic:c.execute('INSERT OR IGNORE INTO artifacts(attempt_id,name,bytes,sha256) VALUES(?,?,?,?)',(aid,name,size,digest.hexdigest()))
         fd=os.open(folder,os.O_RDONLY)
         try:os.fsync(fd)
         finally:os.close(fd)
