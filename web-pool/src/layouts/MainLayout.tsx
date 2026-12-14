@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons';
 import {
-  Activity, Bell, Box, Clock3, Cpu, Database, LayoutDashboard, ListFilter, Network, Workflow,
+  Activity, Bell, Box, Clock3, Cpu, Database, LayoutDashboard, ListFilter, Network, Terminal, Workflow,
 } from 'lucide-react';
 import { Badge, Button, Layout, Menu, Tooltip } from 'antd';
 import dayjs from 'dayjs';
@@ -41,6 +41,7 @@ const navigationItems = NAVIGATION_ITEMS.map(({ id, path, label }) => ({
 
 const consoleIcons: Record<(typeof TASK_PAGES)[number]['id'], ReactNode> = {
   overview: <LayoutDashboard size={18} />, tasks: <Workflow size={18} />,
+  'generic-apps': <Terminal size={18} />,
   policies: <Clock3 size={18} />, alerts: <Bell size={18} />,
 };
 

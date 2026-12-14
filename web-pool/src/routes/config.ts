@@ -47,6 +47,7 @@ export const NAVIGATION_ITEMS = [
 export const TASK_PAGES = [
   { id: 'overview', label: '运行总览' },
   { id: 'tasks', label: '任务中心' },
+  { id: 'generic-apps', label: '通用应用' },
   { id: 'policies', label: '调度策略' },
   { id: 'alerts', label: '告警与恢复' },
 ] as const;
