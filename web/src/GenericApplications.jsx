@@ -5,7 +5,7 @@ const json=v=>JSON.stringify(v,null,2);
 export default function GenericApplications({action,request}){
  const [items,setItems]=useState([]),[current,setCurrent]=useState(null),[form,setForm]=useState(json(SAMPLE)),[error,setError]=useState('');
  const load=()=>request('/api/generic-applications').then(setItems).catch(e=>setError(e.message));
- useEffect(load,[]);
+ useEffect(() => { load(); }, []);
  const edit=item=>{setCurrent(`${item.id}@${item.version}`);setForm(json(item));setError('')};
  const save=e=>{e.preventDefault();action(async()=>{let body;try{body=JSON.parse(form)}catch(err){throw new Error('JSON格式错误：'+err.message)}await request(current?`/api/generic-applications/${body.id}/${body.version}`:'/api/generic-applications',{method:current?'PUT':'POST',body:JSON.stringify(body)});setCurrent(null);await load()},'应用登记已保存')};
  const remove=item=>action(async()=>{await request(`/api/generic-applications/${item.id}/${item.version}`,{method:'DELETE'});await load();if(current===`${item.id}@${item.version}`)setCurrent(null)},'应用版本已删除');
