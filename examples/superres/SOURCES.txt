@@ -1,0 +1,12 @@
+Model: ONNX Model Zoo, Super Resolution, sub_pixel_cnn_2016, opset 10.
+Unmodified weights; the inference pipeline and example application are separate.
+https://github.com/onnx/models/tree/main/validated/vision/super_resolution/sub_pixel_cnn_2016
+https://media.githubusercontent.com/media/onnx/models/main/validated/vision/super_resolution/sub_pixel_cnn_2016/model/super-resolution-10.onnx
+Repository license: Apache-2.0 (LICENSE-models); check upstream terms before redistribution.
+Photos from scikit-image 0.24.0 (skimage/data, see _fetchers.py):
+chelsea.png — Stefan van der Walt, CC0; coffee.png — Rachel Michetti, CC0;
+camera.png — Lav Varshney, CC0. Blurred JPEG inputs generated for this example.
+https://github.com/scikit-image/scikit-image/tree/v0.24.0/skimage/data
+Python linux/arm64 base: python:3.12-slim-trixie@sha256:c61cffc3bacb94ed026ff8b45d5114b7693dd0420baca0a1ace0e3d0ce9035fd
+Four base filesystem layers from the project's pinned local export; hashes in lock.json.
+NumPy 2.2.5 and OpenCV Python headless 4.11.0.86 wheels; license files retained in site-packages.

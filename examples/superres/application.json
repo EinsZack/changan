@@ -1,0 +1,10 @@
+{
+  "id": "my-photo-sr-x3", "version": "1.0.0", "name": "我的照片超分 ×3",
+  "description": "CPU · 3 倍超分。上传 1–8 张 JPEG 的 ZIP，单张长边不超过 768 像素；下载 superres.zip。",
+  "status": "DRAFT", "architecture": "arm64",
+  "command": ["python3", "-u", "/opt/sr/main.py"], "args": [],
+  "input_schema": {"type":"object","properties":{"input_data":{"type":"string","format":"dataset","title":"照片 ZIP"}},"required":["input_data"]},
+  "parameter_schema": {"type":"object","properties":{"quality":{"type":"integer","title":"输出 JPEG 质量（70–100）","minimum":70,"maximum":100,"default":95}},"required":["quality"]},
+  "resource_policy": {"backend":"cpu","min_cpu_cores":2,"min_gpu_count":0,"min_memory_mb":4096,"workspace_gb":16,"max_output_bytes":67108864},
+  "output_schema": {"files":{"superres.zip":"images","result.json":"summary"},"required":["superres.zip","result.json"],"protocol_version":1}
+}
