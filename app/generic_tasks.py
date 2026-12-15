@@ -117,8 +117,8 @@ def adapt(body: GenericTaskInput) -> mapping.MappingInput:
         **body.resources.model_dump(exclude={'backend'}))
 
 
-def _create_generic(engine, body: GenericTaskInput, key=None, trigger='service', strategy=None):
-    if engine.backend != 'k3s': raise ValueError('通用应用仅支持K3s batch Job执行')
+def registered_plan(body: GenericTaskInput):
+    """Resolve the same contract for the candidate preview and for task creation."""
     app = get_registered(body.application_id, body.application_version)
     if not app or app.get('status') != 'ENABLED': raise ValueError('通用应用不存在、未审核或已禁用')
     if body.attempt_timeout > body.deadline_seconds: raise ValueError('单次超时不能超过任务截止时限')
@@ -128,6 +128,13 @@ def _create_generic(engine, body: GenericTaskInput, key=None, trigger='service',
     params = body.model_dump()
     params.update(_resource_params(app, body), workflow_id='generic-batch', executor_workflow='generic-batch', execution_mode='single')
     params['resources'] = {**body.resources.model_dump(), **_resource_params(app, body)}
+    params['algorithm'] = body.scheduler_algorithm
+    return app, datasets, primary_role, source, data, params
+
+
+def _create_generic(engine, body: GenericTaskInput, key=None, trigger='service', strategy=None):
+    if engine.backend != 'k3s': raise ValueError('通用应用仅支持K3s batch Job执行')
+    app, datasets, primary_role, source, data, params = registered_plan(body)
     metadata = {'execution_backend': engine.backend, 'application': app, 'generic_request': body.model_dump(mode='json'),
                 'input': {'role': primary_role, 'id': source, 'path': data['path'], 'bytes': data['bytes'], 'sha256': data['sha256']},
                 'input_datasets': {role: {k: row[k] for k in ('id','name','path','bytes','sha256','image_count')} for role, value in datasets.items() for row in [db.query('SELECT * FROM datasets WHERE id=?', (value,), one=True)]},

@@ -345,12 +345,13 @@ async def upload_artifact(aid:str,name:str,request:Request):
     allowed=set(w.get('output_schema',{}).get('files',{})) if generic else (ARTIFACTS if mapping else {'preview-0.jpg','preview-1.jpg','preview-2.jpg'})
     if not w.get('phase') and name not in allowed:raise HTTPException(422,'产物名称不允许')
     folder=DATA/'tasks'/a['task_id']/aid;folder.mkdir(parents=True,exist_ok=True)
+    limit = int(w['resource_policy']['max_output_bytes']) if generic else (4*1024**3 if mapping else 8*1024**2)
     tmp=folder/(name+'.'+secrets.token_hex(6)+'.tmp');size=0;digest=hashlib.sha256()
     try:
         with tmp.open('wb') as f:
             async for chunk in request.stream():
                 size+=len(chunk)
-                if size>(4*1024**3 if mapping else 8*1024**2):raise HTTPException(413,'产物超过配额')
+                if size>limit:raise HTTPException(413,'产物超过配额')
                 digest.update(chunk);f.write(chunk)
             f.flush();os.fsync(f.fileno())
         if not size or digest.hexdigest()!=request.headers.get('x-content-sha256'):raise HTTPException(422,'产物摘要不一致')
@@ -363,6 +364,9 @@ async def upload_artifact(aid:str,name:str,request:Request):
             authenticate(aid,request)
             current=c.execute('SELECT status FROM attempts WHERE id=?',(aid,)).fetchone()
             if current['status'] in TERMINAL or current['status']=='FINALIZING':raise HTTPException(409,'结果已封存')
+            if generic:
+                used = c.execute('SELECT COALESCE(SUM(bytes),0) FROM artifacts WHERE attempt_id=? AND name<>?',(aid,name)).fetchone()[0]
+                if used + size > limit: raise HTTPException(413,'通用成果总大小超过配额')
             destination=folder/name
             if destination.exists():
                 from .mapping import sha

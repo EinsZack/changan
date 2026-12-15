@@ -102,3 +102,18 @@ async def test_independent_discovery_and_video_metric_after_mapping():
     c.kube=Nodes();c.application=unavailable;await c.refresh()
     row=db.query("SELECT snapshot,error FROM nodes WHERE id='lab-1'",one=True);snap=db.loads(row['snapshot']);assert not row['error'] and snap['healthy'] and snap['models']==[] and snap['measured_fps']==21.5
     await e.close()
+
+@pytest.mark.parametrize('count',[1,2])
+def test_small_generic_dataset_is_not_a_mapping_dataset(count):
+    client=TestClient(app)
+    raw=io.BytesIO()
+    with zipfile.ZipFile(raw,'w') as z:
+        for i in range(count): z.writestr(f'images/frame{i}.jpg',b'\xff\xd8\xff')
+    files={'file':('small.zip',raw.getvalue())}
+    assert client.post('/api/datasets',files=files).status_code==422
+    url='/api/datasets?generic=true'
+    row=client.post(url,files=files).json()
+    assert row['image_count']==count
+    assert row['id'] in {x['id'] for x in client.get(url).json()}
+    assert row['id'] not in {x['id'] for x in client.get('/api/datasets').json()}
+    with pytest.raises(ValueError,match='至少需要3张'): mapping.dataset(row['id'])

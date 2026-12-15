@@ -54,6 +54,7 @@ def application():
 def dataset(source):
     row=db.query('SELECT * FROM datasets WHERE id=?',(source,),one=True)
     if not row:raise ValueError('照片数据集不存在')
+    if row['image_count'] < 3: raise ValueError('建图至少需要3张照片')
     row['manifest']=db.loads(row['manifest']);return row
 
 @router.get('/api/applications')
@@ -74,19 +75,19 @@ def applications(request:Request):
             generic, *registered]
 
 @router.get('/api/datasets')
-def datasets():
-    return [{k:v for k,v in r.items() if k!='path'} for r in db.query('SELECT id,name,bytes,sha256,image_count,created FROM datasets ORDER BY created DESC LIMIT 100')]
+def datasets(generic:bool=False):
+    return [{k:v for k,v in r.items() if k!='path'} for r in db.query('SELECT id,name,bytes,sha256,image_count,created FROM datasets WHERE image_count>=? ORDER BY created DESC LIMIT 100',(1 if generic else 3,))]
 
-def inspect_bundle(path):
+def inspect_bundle(path, *, min_count=3):
     manifest=[]
     with zipfile.ZipFile(path) as z:
-        for i in photos(z):
+        for i in photos(z,min_count=min_count):
             with z.open(i) as f:h=hashlib.file_digest(f,'sha256').hexdigest()
             manifest.append({'path':i.filename,'bytes':i.file_size,'sha256':h})
     return manifest
 
 @router.post('/api/datasets')
-async def upload_dataset(file:UploadFile=File(...)):
+async def upload_dataset(file:UploadFile=File(...),generic:bool=False):
     did=db.uid('dataset');folder=DATA/'datasets';folder.mkdir(exist_ok=True);tmp=folder/(did+'.partial');path=folder/(did+'.zip');size=0;h=hashlib.sha256()
     try:
         with tmp.open('xb') as f:
@@ -94,7 +95,7 @@ async def upload_dataset(file:UploadFile=File(...)):
                 size+=len(chunk)
                 if size>MAX_ZIP:raise HTTPException(413,'照片ZIP上限2GiB')
                 h.update(chunk);f.write(chunk)
-        manifest=await asyncio.to_thread(inspect_bundle,tmp);tmp.replace(path)
+        manifest=await asyncio.to_thread(inspect_bundle,tmp,min_count=1 if generic else 3);tmp.replace(path)
         db.execute('INSERT INTO datasets(id,name,path,bytes,sha256,image_count,manifest,created) VALUES(?,?,?,?,?,?,?,?)',(did,Path(file.filename or 'photos.zip').name[:120],str(path),size,h.hexdigest(),len(manifest),db.dumps(manifest),time.time()))
         return {'id':did,'name':file.filename,'bytes':size,'sha256':h.hexdigest(),'image_count':len(manifest),'files':manifest,'note':'只纳入images/或park22/中的原照片；根目录示例成果不进入计算'}
     except HTTPException:raise

@@ -23,6 +23,10 @@ def test_application_registry_and_schema_driven_task(monkeypatch):
     assert client.get('/api/generic-applications').json()[0]['executor']=='generic'
     d=client.post('/api/datasets',files={'file':('input.zip',archive())}).json()['id']
     body={'task_type':'generic','application_id':'generic-json-summary','application_version':'1.0.0','name':'摘要任务','inputs':{'source':d},'parameters':{'threshold':2},'resources':{'backend':'cpu','min_memory_mb':512,'workspace_gb':4},'scheduler_algorithm':'resource_aware'}
+    preview=client.post('/api/scheduling/candidates',json={'params':body})
+    assert preview.status_code==200,preview.text
+    assert preview.json()['requirements']['min_cpu_cores']==1
+    assert preview.json()['requirements']['algorithm']==body['scheduler_algorithm']
     r=client.post('/api/tasks',json=body); assert r.status_code==200,r.text
     task=r.json()['task']; assert task['params']['executor_workflow']=='generic-batch'; assert task['metadata']['application']['image'].endswith('a'*64)
     assert any(x['id']=='generic-json-summary' and x['enabled'] for x in client.get('/api/applications').json())

@@ -169,11 +169,15 @@ def candidates(body:CandidateInput):
     generic=isinstance(body.params,GenericTaskInput)
     params=body.params.model_dump()
     if generic:
-        from .generic_tasks import adapt
+        from .generic_tasks import ID, adapt, registered_plan
         from .mapping import dataset
         try:
-            params=adapt(body.params).model_dump()
-            size=dataset(params['source'])['bytes']
+            if body.params.application_id == ID:
+                params=adapt(body.params).model_dump()
+                size=dataset(params['source'])['bytes']
+            else:
+                *_, data, params = registered_plan(body.params)
+                size=data['bytes']
         except ValueError as e: raise HTTPException(422,str(e)) from e
     if params.get('workflow_id')=='aerial-mapping-odx':
         from .mapping import candidate_params

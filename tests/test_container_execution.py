@@ -190,3 +190,19 @@ async def test_node_memory_budget_cannot_grow_from_untracked_pods_or_pool_overla
     s=db.loads(db.query("SELECT snapshot FROM nodes WHERE id='lab-1'",one=True)['snapshot'])
     assert s['available_memory_mb']==2048 and s['capacity']==2 and s['active']==3
     await e.close()
+
+@pytest.mark.asyncio
+async def test_generic_output_budget_is_cumulative_and_idempotent():
+    e,c,tid=seed_container()
+    a=db.query("SELECT * FROM attempts WHERE id='a1'",one=True)
+    content=b'x'*(8*1024**2+1)
+    w=workload(a)|{'id':'generic','output_schema':{'files':{'photos.zip':'images','result.json':'summary'}},
+                   'resource_policy':{'max_output_bytes':len(content)+2}}
+    db.execute("UPDATE attempts SET workload=? WHERE id='a1'",(db.dumps(w),))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
+        for name,data,expected in [('photos.zip',content,200),('result.json',b'123',413),
+                                   ('result.json',b'{}',200),('photos.zip',content,200)]:
+            r=await client.put('/internal/container/a1/artifacts/'+name,content=data,
+                               headers=headers()|{'x-content-sha256':hashlib.sha256(data).hexdigest()})
+            assert r.status_code==expected,r.text
+    await e.close()

@@ -5,7 +5,7 @@ import re, stat, zipfile
 MAX_ZIP=2*1024**3
 MAX_EXPANDED=4*1024**3
 
-def photos(z):
+def photos(z, *, min_count=3):
     entries=z.infolist()
     if len(entries)>3000 or sum(i.file_size for i in entries)>MAX_EXPANDED:
         raise ValueError('照片包超出文件数量或解包配额')
@@ -20,7 +20,7 @@ def photos(z):
         if p.suffix.lower() not in ('.jpeg','.jpg') or '__MACOSX' in p.parts or p.name.startswith('.'):continue
         groups.setdefault(p.parent,[]).append(i)
     preferred=[v for k,v in groups.items() if k.name.casefold() in ('images','park22')]; options=preferred or list(groups.values())
-    if len(options)!=1 or not 3<=len(options[0])<=500:raise ValueError('请提供唯一 images/ 照片目录（3至500张JPEG）')
+    if len(options)!=1 or not min_count<=len(options[0])<=500:raise ValueError(f'请提供唯一 images/ 照片目录（{min_count}至500张JPEG）')
     for i in options[0]:
         if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}',PurePosixPath(i.filename).name) or not 0<i.file_size<=64*1024**2:
             raise ValueError('照片名或单件大小不受支持')
